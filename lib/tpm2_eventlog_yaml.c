@@ -54,7 +54,8 @@ static void guid_unparse_lower(EFI_GUID guid, char guid_buf[37]) {
             guid.Data4[5], guid.Data4[6], guid.Data4[7]);
 }
 
-char const *eventtype_to_string (UINT32 event_type) {
+char const *eventtype_to_string(UINT32 event_type, char *buffer,
+        size_t buffer_size) {
 
     switch (event_type) {
     case EV_PREBOOT_CERT:
@@ -123,8 +124,15 @@ char const *eventtype_to_string (UINT32 event_type) {
         return "EV_EFI_HCRTM_EVENT";
     case EV_EFI_VARIABLE_AUTHORITY:
         return "EV_EFI_VARIABLE_AUTHORITY";
-    default:
-        return "Unknown event type";
+    default: {
+        int ret = snprintf(buffer, buffer_size, "Unknown event type 0x%" PRIx32,
+                event_type);
+        if (ret < 0 || (size_t)ret >= buffer_size) {
+            LOG_ERR("Failed to format event type 0x%" PRIx32, event_type);
+            return NULL;
+        }
+        return buffer;
+    }
     }
 }
 void bytes_to_str(uint8_t const *buf, size_t size, char *dest, size_t dest_size) {
@@ -136,29 +144,41 @@ void bytes_to_str(uint8_t const *buf, size_t size, char *dest, size_t dest_size)
     }
     dest[j] = '\0';
 }
-void yaml_event2hdr(TCG_EVENT_HEADER2 const *eventhdr, size_t size) {
+bool yaml_event2hdr(TCG_EVENT_HEADER2 const *eventhdr, size_t size) {
 
     (void)size;
 
+    char event_type_buf[EVENT_TYPE_UNKNOWN_STRING_SIZE];
+    const char *event_type = eventtype_to_string(le32toh(eventhdr->EventType),
+            event_type_buf, sizeof(event_type_buf));
+    if (!event_type) {
+        return false;
+    }
     tpm2_tool_output("  PCRIndex: %d\n"
                      "  EventType: %s\n"
                      "  DigestCount: %d\n",
                      le32toh(eventhdr->PCRIndex),
-                     eventtype_to_string(le32toh(eventhdr->EventType)),
+                     event_type,
                      le32toh(eventhdr->DigestCount));
 
-    return;
+    return true;
 }
-void yaml_sha1_log_eventhdr(TCG_EVENT const *eventhdr, size_t size) {
+bool yaml_sha1_log_eventhdr(TCG_EVENT const *eventhdr, size_t size) {
 
     (void)size;
 
+    char event_type_buf[EVENT_TYPE_UNKNOWN_STRING_SIZE];
+    const char *event_type = eventtype_to_string(le32toh(eventhdr->eventType),
+            event_type_buf, sizeof(event_type_buf));
+    if (!event_type) {
+        return false;
+    }
     tpm2_tool_output("  PCRIndex: %d\n"
                      "  EventType: %s\n",
                      le32toh(eventhdr->pcrIndex),
-                     eventtype_to_string(le32toh(eventhdr->eventType)));
+                     event_type);
 
-    return;
+    return true;
 }
 /* converting byte buffer to hex string requires 2x, plus 1 for '\0' */
 #define BYTES_TO_HEX_STRING_SIZE(byte_count) ((byte_count) * 2 + 1)
@@ -1040,7 +1060,9 @@ bool yaml_event2hdr_callback(TCG_EVENT_HEADER2 const *eventhdr, size_t size,
 
     tpm2_tool_output("- EventNum: %zu\n", (*count)++);
 
-    yaml_event2hdr(eventhdr, size);
+    if (!yaml_event2hdr(eventhdr, size)) {
+        return false;
+    }
 
     tpm2_tool_output("  Digests:\n");
 
@@ -1051,7 +1073,9 @@ bool yaml_sha1_log_eventhdr_callback(TCG_EVENT const *eventhdr, size_t size,
 
     (void)data_in;
 
-    yaml_sha1_log_eventhdr(eventhdr, size);
+    if (!yaml_sha1_log_eventhdr(eventhdr, size)) {
+        return false;
+    }
 
     char hexstr[BYTES_TO_HEX_STRING_SIZE(sizeof(eventhdr->digest))] = { 0, };
     bytes_to_str(eventhdr->digest, sizeof(eventhdr->digest), hexstr, sizeof(hexstr));
@@ -1064,8 +1088,14 @@ bool yaml_sha1_log_eventhdr_callback(TCG_EVENT const *eventhdr, size_t size,
                      hexstr);
     return true;
 }
-void yaml_eventhdr(TCG_EVENT const *event, size_t *count) {
+bool yaml_eventhdr(TCG_EVENT const *event, size_t *count) {
 
+    char event_type_buf[EVENT_TYPE_UNKNOWN_STRING_SIZE];
+    const char *event_type = eventtype_to_string(le32toh(event->eventType),
+            event_type_buf, sizeof(event_type_buf));
+    if (!event_type) {
+        return false;
+    }
     /* digest is 20 bytes, 2 chars / byte and null terminator for string*/
     char digest_hex[2*sizeof(event->digest) + 1] = {};
     bytes_to_str(event->digest, sizeof(event->digest), digest_hex, sizeof(digest_hex));
@@ -1076,8 +1106,9 @@ void yaml_eventhdr(TCG_EVENT const *event, size_t *count) {
                      "  Digest: \"%s\"\n"
                      "  EventSize: %" PRIu32 "\n",
                      (*count)++, le32toh(event->pcrIndex),
-                     eventtype_to_string(le32toh(event->eventType)), digest_hex,
+                     event_type, digest_hex,
                      le32toh(event->eventDataSize));
+    return true;
 }
 
 #define PFP_SPEC_REVISION_1_05 105
@@ -1151,7 +1182,9 @@ bool yaml_specid_event(TCG_EVENT const *event, size_t *count) {
     TCG_SPECID_ALG *alg = (TCG_SPECID_ALG*)specid->digestSizes;
     TCG_VENDOR_INFO *vendor = (TCG_VENDOR_INFO*)(alg + le32toh(specid->numberOfAlgorithms));
 
-    yaml_eventhdr(event, count);
+    if (!yaml_eventhdr(event, count)) {
+        return false;
+    }
     yaml_specid(specid);
     yaml_specid_algs(alg, le32toh(specid->numberOfAlgorithms));
     return yaml_specid_vendor(vendor);
