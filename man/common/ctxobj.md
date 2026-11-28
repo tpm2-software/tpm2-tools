@@ -13,3 +13,7 @@ determined according to the following logic *in-order*:
 
   * If the argument argument can be loaded as a number it will be treat as a handle,
     e.g. 0x81010013 and used directly.
+
+  * If the argument is a file path to a TSS2 PRIVATE KEY PEM file (see
+    **tpm2_encodeobject**(1)), the key is loaded under the parent recorded in
+    the file and used. The parent's auth value is assumed to be empty.

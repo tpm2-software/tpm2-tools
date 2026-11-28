@@ -161,8 +161,13 @@ static tool_rc process_inputs(ESYS_CONTEXT *ectx, tpm2_option_flags flags) {
      * Either parent information is explicitly specified OR is parsed from the
      * tssprivkey, the parent object is always loaded.
      */
-    tool_rc rc = tpm2_util_object_load_auth(ectx, objectstr, auth,
-        &ctx.parent.object, flags.restricted_pwd_session, TPM2_HANDLE_ALL_W_NV);
+    tool_rc rc = ctx.is_tss_pem ?
+        tpm2_util_object_load_tsspem_parent_auth(ectx, objectstr, auth,
+            &ctx.parent.object, flags.restricted_pwd_session,
+            TPM2_HANDLE_ALL_W_NV) :
+        tpm2_util_object_load_auth(ectx, objectstr, auth,
+            &ctx.parent.object, flags.restricted_pwd_session,
+            TPM2_HANDLE_ALL_W_NV);
     if (rc != tool_rc_success) {
         return rc;
     }
