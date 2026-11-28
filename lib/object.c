@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 
 #include "files.h"
 #include "log.h"
@@ -429,9 +430,33 @@ static tool_rc tpm2_util_object_load2(ESYS_CONTEXT *ctx, const char *objectstr,
         return tool_rc_general_error;
     }
 
-    // 1. Attempt objectstr as a file path for context file.
     FILE *f = fopen(objectstr, "rb");
     if (f) {
+        /*
+         * 1. A file that starts with a PEM header is a TSSPEM/
+         * TSS-PRIVATE-KEY file. It is never a context file nor a handle.
+         */
+        static const char pem_header[] = "-----BEGIN ";
+        char head[sizeof(pem_header) - 1];
+        bool is_pem = fread(head, 1, sizeof(head), f) == sizeof(head) &&
+            memcmp(head, pem_header, sizeof(head)) == 0;
+        if (is_pem) {
+            fclose(f);
+            if (tsspem_parent_only) {
+                bool is_temporary_parent;
+                rc = tpm2_util_object_load_tsspem_parent(ctx, objectstr,
+                    outobject, &is_temporary_parent);
+            } else {
+                rc = tpm2_util_object_load_tsspem(ctx, objectstr, outobject);
+            }
+            if (rc != tool_rc_success) {
+                LOG_ERR("Cannot load TSS2 PEM file \"%s\"", objectstr);
+            }
+            return rc;
+        }
+        rewind(f);
+
+        // 2. Attempt objectstr as a file path for context file.
         rc = tpm2_util_object_do_ctx_file(ctx, objectstr, f, outobject);
         fclose(f);
         if (rc == tool_rc_success) {
@@ -439,29 +464,18 @@ static tool_rc tpm2_util_object_load2(ESYS_CONTEXT *ctx, const char *objectstr,
         }
     }
 
-    // 2. Attempt converting objectstr to a hierarchy or raw handle
+    // 3. Attempt converting objectstr to a hierarchy or raw handle
     TPMI_RH_PROVISION handle;
     bool result = tpm2_util_handle_from_optarg(objectstr, &handle, flags);
-    if (result) {
-        outobject->handle = handle;
-        outobject->path = NULL;
-        return tpm2_util_sys_handle_to_esys_handle(ctx, outobject->handle,
-            &outobject->tr_handle);
-    }
-
-    // 3. Attempt objectstr as a file path for TSSPEM/ TSS-PRIVATE-KEY
-    if (tsspem_parent_only) {
-        bool is_temporary_parent;
-        rc = tpm2_util_object_load_tsspem_parent(ctx, objectstr, outobject,
-            &is_temporary_parent);
-    } else {
-        rc = tpm2_util_object_load_tsspem(ctx, objectstr, outobject);
-    }
-    if (rc != tool_rc_success) {
+    if (!result) {
         LOG_ERR("Cannot make sense of object context \"%s\"", objectstr);
+        return tool_rc_general_error;
     }
 
-    return rc;
+    outobject->handle = handle;
+    outobject->path = NULL;
+    return tpm2_util_sys_handle_to_esys_handle(ctx, outobject->handle,
+        &outobject->tr_handle);
 }
 
 tool_rc tpm2_util_object_load(ESYS_CONTEXT *ctx, const char *objectstr,
