@@ -14,7 +14,9 @@
 #include <tss2/tss2_tctildr.h>
 
 #include <sys/types.h>
+#ifndef _WIN32
 #include <sys/wait.h>
+#endif
 #include <sys/stat.h>
 
 #include "config.h"
@@ -117,6 +119,7 @@ void tpm2_options_free(tpm2_options *opts) {
     free(opts);
 }
 
+#ifndef _WIN32
 static bool execute_man(char *prog_name, bool show_errors) {
 
     pid_t pid;
@@ -188,6 +191,14 @@ static bool execute_man(char *prog_name, bool show_errors) {
 
     return true;
 }
+#else
+/* No man pager on Windows; the caller falls back to the short help. */
+static bool execute_man(char *prog_name, bool show_errors) {
+    UNUSED(prog_name);
+    UNUSED(show_errors);
+    return false;
+}
+#endif
 
 static void show_version(const char *name) {
     const char *tcti_default = NULL;
