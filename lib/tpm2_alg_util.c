@@ -1092,7 +1092,7 @@ const char *tpm2_alg_util_ecc_to_str(TPM2_ECC_CURVE curve_id) {
     case TPM2_ECC_NIST_P384:
         return "NIST p384";
     case TPM2_ECC_NIST_P521:
-        return "NIST 521";
+        return "NIST p521";
     case TPM2_ECC_BN_P256:
         return "BN P256";
     case TPM2_ECC_BN_P638:
