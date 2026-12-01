@@ -1,7 +1,6 @@
 #include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
-#include <endian.h>
 
 #include <tss2/tss2_tpm2_types.h>
 
@@ -10,6 +9,7 @@
 #include "tpm2_alg_util.h"
 #include "tpm2_eventlog.h"
 #include "tpm2_openssl.h"
+#include "tpm2_systemdeps.h"
 
 bool digest2_accumulator_callback(TCG_DIGEST2 const *digest, size_t size,
                                   void *data) {
