@@ -452,7 +452,7 @@ void tss2_tool_register(const tss2_tool *tool) {
 
 static const char *tss2_tool_name(const char *arg) {
 
-    const char *name = rindex(arg, '/');
+    const char *name = strrchr(arg, '/');
     if (name) {
         name++; // skip the '/'
     } else {
