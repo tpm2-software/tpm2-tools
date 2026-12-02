@@ -2,14 +2,12 @@
 
 #include <fcntl.h>
 #include <libgen.h>
-#include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
-#include <termios.h>
 #include <unistd.h>
 #include <tss2/tss2_rc.h>
 #ifndef _WIN32
@@ -24,19 +22,12 @@
 #include "tools/fapi/tss2_template.h"
 #include "lib/config.h"
 #include "lib/tpm2_alg_util.h"
+#include "lib/tpm2_platform.h"
 
 #define READ_SIZE 1024
 
 /* needed by tpm2_util and tpm2_option functions */
 bool output_enabled = false;
-
-static struct termios old;
-
-/* When the program is interrupted during callbacks,
- * restore the old termios state (with ICANON and ECHO) */
-static void signal_termio_restore(__attribute__((unused)) int signumber) {
-    tcsetattr (STDIN_FILENO, TCSANOW, &old);
-}
 
 /* adapted from lib/tpm2_options.c for tss2 */
 #ifndef _WIN32
@@ -222,40 +213,31 @@ TSS2_RC auth_callback(
         password = NULL;
     }
 
-    struct termios new;
-    tcgetattr (STDIN_FILENO, &old);
-    new = old;
-    new.c_lflag &= ~(ICANON | ECHO);
-
     if (userdata) {
         printf("%s:", (const char *) userdata);
     } else {
         printf ("Authorize %s \"%s\": ", objectPath, description);
     }
     fflush(stdout);
-    tcsetattr (STDIN_FILENO, TCSANOW, &new);
 
     size_t input_size = 0;
-    struct sigaction signal_action;
-    memset (&signal_action, 0, sizeof signal_action);
-    signal_action.sa_handler = signal_termio_restore;
-    sigaction (SIGTERM, &signal_action, NULL);
-    sigaction (SIGINT, &signal_action, NULL);
-    ssize_t getline_ret = getline (&password, &input_size, stdin);
+    ssize_t read_ret = tpm2_platform_read_password (&password, &input_size);
+    int read_errno = errno;
     /* It is intentional, that auth can contain null bytes, and from
      * FAPI’s perspective these terminate the password. */
-    tcsetattr (STDIN_FILENO, TCSANOW, &old);
-    signal_action.sa_handler = SIG_DFL;
-    sigaction (SIGTERM, &signal_action, NULL);
-    sigaction (SIGINT, &signal_action, NULL);
     printf ("\n");
-    if (getline_ret == -1) {
-        fprintf (stderr, "getline() failed: %m\n");
+    if (read_ret == -1) {
+        if (feof (stdin)) {
+            fprintf (stderr, "No password given\n");
+        } else {
+            fprintf (stderr, "Reading the password failed: %s\n",
+                     strerror (read_errno));
+        }
         free (password);
         password = NULL;
         return TSS2_TCTI_RC_GENERAL_FAILURE;
     }
-    password[getline_ret - 1] = '\0';
+    password[read_ret - 1] = '\0';
 
 #ifdef FAPI_3_0
     *auth = password;
