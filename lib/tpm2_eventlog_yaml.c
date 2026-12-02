@@ -1175,7 +1175,7 @@ static void yaml_eventlog_pcrs(tpm2_eventlog_context *ctx) {
                 continue;
             bytes_to_str(ctx->sha1_pcrs[i], sizeof(ctx->sha1_pcrs[i]),
                 hexstr, sizeof(hexstr));
-            tpm2_tool_output("    %-2d : 0x%s\n", i, hexstr);
+            tpm2_tool_output("    %-2d : \"0x%s\"\n", i, hexstr);
         }
     }
 
@@ -1186,7 +1186,7 @@ static void yaml_eventlog_pcrs(tpm2_eventlog_context *ctx) {
                 continue;
             bytes_to_str(ctx->sha256_pcrs[i], sizeof(ctx->sha256_pcrs[i]),
                 hexstr, sizeof(hexstr));
-            tpm2_tool_output("    %-2d : 0x%s\n", i, hexstr);
+            tpm2_tool_output("    %-2d : \"0x%s\"\n", i, hexstr);
         }
     }
 
@@ -1197,7 +1197,7 @@ static void yaml_eventlog_pcrs(tpm2_eventlog_context *ctx) {
                 continue;
             bytes_to_str(ctx->sha384_pcrs[i], sizeof(ctx->sha384_pcrs[i]),
                 hexstr, sizeof(hexstr));
-            tpm2_tool_output("    %-2d : 0x%s\n", i, hexstr);
+            tpm2_tool_output("    %-2d : \"0x%s\"\n", i, hexstr);
         }
     }
 
@@ -1208,7 +1208,7 @@ static void yaml_eventlog_pcrs(tpm2_eventlog_context *ctx) {
                 continue;
             bytes_to_str(ctx->sha512_pcrs[i], sizeof(ctx->sha512_pcrs[i]),
                 hexstr, sizeof(hexstr));
-            tpm2_tool_output("    %-2d : 0x%s\n", i, hexstr);
+            tpm2_tool_output("    %-2d : \"0x%s\"\n", i, hexstr);
         }
     }
 
@@ -1219,7 +1219,7 @@ static void yaml_eventlog_pcrs(tpm2_eventlog_context *ctx) {
                 continue;
             bytes_to_str(ctx->sm3_256_pcrs[i], sizeof(ctx->sm3_256_pcrs[i]),
                 hexstr, sizeof(hexstr));
-            tpm2_tool_output("    %-2d : 0x%s\n", i, hexstr);
+            tpm2_tool_output("    %-2d : \"0x%s\"\n", i, hexstr);
         }
     }
 }
