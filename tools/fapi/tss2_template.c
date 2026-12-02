@@ -584,7 +584,7 @@ int open_write_and_close(const char* path, bool overwrite, const void *output,
 
     if (!path || !strcmp(path, "-")) {
         if (-1 == write (STDOUT_FILENO, output, length)) {
-            fprintf (stderr, "write(2) to stdout failed: %m\n");
+            fprintf (stderr, "write(2) to stdout failed: %s\n", strerror(errno));
             return 1;
         }
         return 0;
@@ -598,14 +598,14 @@ int open_write_and_close(const char* path, bool overwrite, const void *output,
     int fileno = open (path, oflags, S_IWUSR | S_IRUSR);
     if (fileno == -1) {
         if (errno == EEXIST) {
-            fprintf (stderr, "open(2) %s failed: %m\n", path);
+            fprintf (stderr, "open(2) %s failed: %s\n", path, strerror(errno));
         }
         return 1;
     }
 
     ssize_t bytes_written = write (fileno, output, length);
     if (bytes_written == -1) {
-        fprintf (stderr, "write(2) %s failed: %m\n", path);
+        fprintf (stderr, "write(2) %s failed: %s\n", path, strerror(errno));
         close (fileno);
         return 1;
     }
@@ -617,7 +617,7 @@ int open_write_and_close(const char* path, bool overwrite, const void *output,
         return 1;
     }
     if (close (fileno)) {
-        fprintf (stderr, "close(2) %s failed: %m\n", path);
+        fprintf (stderr, "close(2) %s failed: %s\n", path, strerror(errno));
         return 1;
     }
     return 0;
@@ -628,7 +628,7 @@ int open_read_and_close (const char *path, void **input, size_t *size) {
         size_t data_consumed = 0, buffer_size = 1024, data_read;
         *input = malloc (buffer_size + 1);
         if (!*input) {
-            fprintf (stderr, "malloc(2) failed: %m\n");
+            fprintf (stderr, "malloc(2) failed: %s\n", strerror(errno));
             return 1;
         }
         while ((data_read = read (STDIN_FILENO, *input + data_consumed, 1024))){
@@ -638,7 +638,7 @@ int open_read_and_close (const char *path, void **input, size_t *size) {
             buffer_size += 1024;
             *input = realloc (*input, buffer_size + 1);
             if (!*input) {
-                fprintf (stderr, "realloc(3) failed: %m\n");
+                fprintf (stderr, "realloc(3) failed: %s\n", strerror(errno));
                 return 1;
             }
         }
@@ -649,7 +649,7 @@ int open_read_and_close (const char *path, void **input, size_t *size) {
     }
     int fileno = open (path, O_RDONLY);
     if (fileno == -1) {
-        fprintf (stderr, "Opening %s failed: %m\n", path);
+        fprintf (stderr, "Opening %s failed: %s\n", path, strerror(errno));
         return 1;
     }
 
@@ -664,19 +664,19 @@ int open_read_and_close (const char *path, void **input, size_t *size) {
         *size = stat_.st_size;
     *input = malloc (stat_.st_size + 1);
     if (!*input) {
-        fprintf (stderr, "malloc(2) failed: %m\n");
+        fprintf (stderr, "malloc(2) failed: %s\n", strerror(errno));
         close (fileno);
         return 1;
     }
     if (-1 == read (fileno, *input, stat_.st_size)) {
-        fprintf (stderr, "read(2) %s failed with: %m\n", path);
+        fprintf (stderr, "read(2) %s failed with: %s\n", path, strerror(errno));
         free (*input);
         close (fileno);
         return 1;
     }
     ((char*)(*input))[stat_.st_size] = '\0';
     if (close (fileno)) {
-        fprintf (stderr, "Error close(2) %s: %m\n", path);
+        fprintf (stderr, "Error close(2) %s: %s\n", path, strerror(errno));
         free (*input);
         return 1;
     }
