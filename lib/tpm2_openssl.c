@@ -895,19 +895,16 @@ static bool load_public_ECC_from_pem(FILE *f, const char *path,
     return result;
 }
 
-static bool load_public_AES_from_file(FILE *f, const char *path,
-        TPM2B_PUBLIC *pub, TPM2B_SENSITIVE *priv) {
+static bool load_public_AES_from_file(TPM2B_PUBLIC *pub,
+        TPM2B_SENSITIVE *priv) {
 
     /*
-     * Get the file size and validate that it is the proper AES keysize.
+     * The key bytes were already read by the caller, so the size is known
+     * without re-querying the file (which would fail for non-seekable
+     * sources like pipes).
      */
-    unsigned long file_size = 0;
-    bool result = files_get_file_size(f, &file_size, path);
-    if (!result) {
-        return false;
-    }
-
-    result = tpm2_alg_util_is_aes_size_valid(file_size);
+    unsigned long file_size = priv->sensitiveArea.sensitive.sym.size;
+    bool result = tpm2_alg_util_is_aes_size_valid(file_size);
     if (!result) {
         return false;
     }
@@ -935,19 +932,16 @@ static bool load_public_AES_from_file(FILE *f, const char *path,
     return tpm2_util_calc_unique(name_alg, key, seed, unique);
 }
 
-static bool load_public_SM4_from_file(FILE *f, const char *path,
-        TPM2B_PUBLIC *pub, TPM2B_SENSITIVE *priv) {
+static bool load_public_SM4_from_file(TPM2B_PUBLIC *pub,
+        TPM2B_SENSITIVE *priv) {
 
     /*
-     * Get the file size and validate that it is the proper AES keysize.
+     * The key bytes were already read by the caller, so the size is known
+     * without re-querying the file (which would fail for non-seekable
+     * sources like pipes).
      */
-    unsigned long file_size = 0;
-    bool result = files_get_file_size(f, &file_size, path);
-    if (!result) {
-        return false;
-    }
-
-    result = tpm2_alg_util_is_sm4_size_valid(file_size);
+    unsigned long file_size = priv->sensitiveArea.sensitive.sym.size;
+    bool result = tpm2_alg_util_is_sm4_size_valid(file_size);
     if (!result) {
         return false;
     }
@@ -1190,28 +1184,17 @@ out:
 static tpm2_openssl_load_rc load_private_AES_from_file(FILE *f,
         const char *path, TPM2B_PUBLIC *pub, TPM2B_SENSITIVE *priv) {
 
-    unsigned long file_size = 0;
-    bool result = files_get_file_size(f, &file_size, path);
-    if (!result) {
-        return lprc_error;
-    }
-
-    result = tpm2_alg_util_is_aes_size_valid(file_size);
-    if (!result) {
-        return lprc_error;
-    }
-
     priv->sensitiveArea.sensitiveType = TPM2_ALG_SYMCIPHER;
 
     TPM2B_SYM_KEY *s = &priv->sensitiveArea.sensitive.sym;
-    s->size = file_size;
+    s->size = BUFFER_SIZE(typeof(*s), buffer);
 
-    result = files_read_bytes(f, s->buffer, s->size);
+    bool result = file_read_bytes_from_file(f, s->buffer, &s->size, path);
     if (!result) {
         return lprc_error;
     }
 
-    result = load_public_AES_from_file(f, path, pub, priv);
+    result = load_public_AES_from_file(pub, priv);
     if (!result) {
         return lprc_error;
     }
@@ -1222,28 +1205,17 @@ static tpm2_openssl_load_rc load_private_AES_from_file(FILE *f,
 static tpm2_openssl_load_rc load_private_SM4_from_file(FILE *f,
         const char *path, TPM2B_PUBLIC *pub, TPM2B_SENSITIVE *priv) {
 
-    unsigned long file_size = 0;
-    bool result = files_get_file_size(f, &file_size, path);
-    if (!result) {
-        return lprc_error;
-    }
-
-    result = tpm2_alg_util_is_sm4_size_valid(file_size);
-    if (!result) {
-        return lprc_error;
-    }
-
     priv->sensitiveArea.sensitiveType = TPM2_ALG_SYMCIPHER;
 
     TPM2B_SYM_KEY *s = &priv->sensitiveArea.sensitive.sym;
-    s->size = file_size;
+    s->size = BUFFER_SIZE(typeof(*s), buffer);
 
-    result = files_read_bytes(f, s->buffer, s->size);
+    bool result = file_read_bytes_from_file(f, s->buffer, &s->size, path);
     if (!result) {
         return lprc_error;
     }
 
-    result = load_public_SM4_from_file(f, path, pub, priv);
+    result = load_public_SM4_from_file(pub, priv);
     if (!result) {
         return lprc_error;
     }
@@ -1254,30 +1226,25 @@ static tpm2_openssl_load_rc load_private_SM4_from_file(FILE *f,
 static tpm2_openssl_load_rc load_private_KEYEDHASH_from_file(FILE *f,
         const char *path, TPM2B_PUBLIC *pub, TPM2B_SENSITIVE *priv) {
 
-    unsigned long file_size = 0;
-    bool result = files_get_file_size(f, &file_size, path);
-    if (!result) {
-        return lprc_error;
-    }
-
     priv->sensitiveArea.sensitiveType = TPM2_ALG_KEYEDHASH;
 
     size_t max_size = pub->publicArea.parameters.keyedHashDetail.scheme.scheme == TPM2_ALG_NULL ?
             KEYEDHASH_MAX_SIZE : HMAC_MAX_SIZE;
-    if (file_size > max_size || file_size == 0) {
-      LOG_ERR("Invalid %s key size, got %lu bytes, expected 1 to 128 bytes",
-                tpm2_alg_util_algtostr(
-                    pub->publicArea.parameters.keyedHashDetail.scheme.scheme,
-                    tpm2_alg_util_flags_any), file_size);
-      return lprc_error;
-    }
 
     TPM2B_SENSITIVE_DATA *b = &priv->sensitiveArea.sensitive.bits;
-    b->size = file_size;
+    b->size = max_size;
 
-    result = files_read_bytes(f, b->buffer, b->size);
+    bool result = file_read_bytes_from_file(f, b->buffer, &b->size, path);
     if (!result) {
         return lprc_error;
+    }
+
+    if (b->size == 0) {
+      LOG_ERR("Invalid %s key size, got %u bytes, expected 1 to 128 bytes",
+                tpm2_alg_util_algtostr(
+                    pub->publicArea.parameters.keyedHashDetail.scheme.scheme,
+                    tpm2_alg_util_flags_any), b->size);
+      return lprc_error;
     }
 
     /*
