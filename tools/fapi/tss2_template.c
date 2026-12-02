@@ -2,17 +2,17 @@
 
 #include <fcntl.h>
 #include <libgen.h>
-#include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
-#include <termios.h>
 #include <unistd.h>
 #include <tss2/tss2_rc.h>
+#ifndef _WIN32
 #include <sys/wait.h>
+#endif
 #include <stdarg.h>
 #include <errno.h>
 
@@ -22,21 +22,15 @@
 #include "tools/fapi/tss2_template.h"
 #include "lib/config.h"
 #include "lib/tpm2_alg_util.h"
+#include "lib/tpm2_platform.h"
 
 #define READ_SIZE 1024
 
 /* needed by tpm2_util and tpm2_option functions */
 bool output_enabled = false;
 
-static struct termios old;
-
-/* When the program is interrupted during callbacks,
- * restore the old termios state (with ICANON and ECHO) */
-static void signal_termio_restore(__attribute__((unused)) int signumber) {
-    tcsetattr (STDIN_FILENO, TCSANOW, &old);
-}
-
 /* adapted from lib/tpm2_options.c for tss2 */
+#ifndef _WIN32
 static bool execute_man(char *prog_name, bool show_errors) {
     pid_t pid;
     int status;
@@ -74,6 +68,14 @@ static bool execute_man(char *prog_name, bool show_errors) {
 
     return true;
 }
+#else
+/* No man pager on Windows; the caller falls back to the short help. */
+static bool execute_man(char *prog_name, bool show_errors) {
+    UNUSED(prog_name);
+    UNUSED(show_errors);
+    return false;
+}
+#endif
 
 /* adapted from lib/tpm2_options.c for tss2 */
 static tpm2_option_code tss2_handle_options (
@@ -211,40 +213,31 @@ TSS2_RC auth_callback(
         password = NULL;
     }
 
-    struct termios new;
-    tcgetattr (STDIN_FILENO, &old);
-    new = old;
-    new.c_lflag &= ~(ICANON | ECHO);
-
     if (userdata) {
         printf("%s:", (const char *) userdata);
     } else {
         printf ("Authorize %s \"%s\": ", objectPath, description);
     }
     fflush(stdout);
-    tcsetattr (STDIN_FILENO, TCSANOW, &new);
 
     size_t input_size = 0;
-    struct sigaction signal_action;
-    memset (&signal_action, 0, sizeof signal_action);
-    signal_action.sa_handler = signal_termio_restore;
-    sigaction (SIGTERM, &signal_action, NULL);
-    sigaction (SIGINT, &signal_action, NULL);
-    ssize_t getline_ret = getline (&password, &input_size, stdin);
+    ssize_t read_ret = tpm2_platform_read_password (&password, &input_size);
+    int read_errno = errno;
     /* It is intentional, that auth can contain null bytes, and from
      * FAPI’s perspective these terminate the password. */
-    tcsetattr (STDIN_FILENO, TCSANOW, &old);
-    signal_action.sa_handler = SIG_DFL;
-    sigaction (SIGTERM, &signal_action, NULL);
-    sigaction (SIGINT, &signal_action, NULL);
     printf ("\n");
-    if (getline_ret == -1) {
-        fprintf (stderr, "getline() failed: %m\n");
+    if (read_ret == -1) {
+        if (feof (stdin)) {
+            fprintf (stderr, "No password given\n");
+        } else {
+            fprintf (stderr, "Reading the password failed: %s\n",
+                     strerror (read_errno));
+        }
         free (password);
         password = NULL;
         return TSS2_TCTI_RC_GENERAL_FAILURE;
     }
-    password[getline_ret - 1] = '\0';
+    password[read_ret - 1] = '\0';
 
 #ifdef FAPI_3_0
     *auth = password;
@@ -441,7 +434,7 @@ void tss2_tool_register(const tss2_tool *tool) {
 
 static const char *tss2_tool_name(const char *arg) {
 
-    const char *name = rindex(arg, '/');
+    const char *name = strrchr(arg, '/');
     if (name) {
         name++; // skip the '/'
     } else {
@@ -493,6 +486,8 @@ static const tss2_tool *tss2_tool_lookup(int *argc, char ***argv)
  * specify which FAPI function to call.
  */
 int main(int argc, char *argv[]) {
+
+    tpm2_platform_init(argc, argv);
 
     /* get rid of:
      *   other write + read + execute (7)
@@ -589,7 +584,7 @@ int open_write_and_close(const char* path, bool overwrite, const void *output,
 
     if (!path || !strcmp(path, "-")) {
         if (-1 == write (STDOUT_FILENO, output, length)) {
-            fprintf (stderr, "write(2) to stdout failed: %m\n");
+            fprintf (stderr, "write(2) to stdout failed: %s\n", strerror(errno));
             return 1;
         }
         return 0;
@@ -603,14 +598,14 @@ int open_write_and_close(const char* path, bool overwrite, const void *output,
     int fileno = open (path, oflags, S_IWUSR | S_IRUSR);
     if (fileno == -1) {
         if (errno == EEXIST) {
-            fprintf (stderr, "open(2) %s failed: %m\n", path);
+            fprintf (stderr, "open(2) %s failed: %s\n", path, strerror(errno));
         }
         return 1;
     }
 
     ssize_t bytes_written = write (fileno, output, length);
     if (bytes_written == -1) {
-        fprintf (stderr, "write(2) %s failed: %m\n", path);
+        fprintf (stderr, "write(2) %s failed: %s\n", path, strerror(errno));
         close (fileno);
         return 1;
     }
@@ -622,7 +617,7 @@ int open_write_and_close(const char* path, bool overwrite, const void *output,
         return 1;
     }
     if (close (fileno)) {
-        fprintf (stderr, "close(2) %s failed: %m\n", path);
+        fprintf (stderr, "close(2) %s failed: %s\n", path, strerror(errno));
         return 1;
     }
     return 0;
@@ -633,7 +628,7 @@ int open_read_and_close (const char *path, void **input, size_t *size) {
         size_t data_consumed = 0, buffer_size = 1024, data_read;
         *input = malloc (buffer_size + 1);
         if (!*input) {
-            fprintf (stderr, "malloc(2) failed: %m\n");
+            fprintf (stderr, "malloc(2) failed: %s\n", strerror(errno));
             return 1;
         }
         while ((data_read = read (STDIN_FILENO, *input + data_consumed, 1024))){
@@ -643,7 +638,7 @@ int open_read_and_close (const char *path, void **input, size_t *size) {
             buffer_size += 1024;
             *input = realloc (*input, buffer_size + 1);
             if (!*input) {
-                fprintf (stderr, "realloc(3) failed: %m\n");
+                fprintf (stderr, "realloc(3) failed: %s\n", strerror(errno));
                 return 1;
             }
         }
@@ -654,7 +649,7 @@ int open_read_and_close (const char *path, void **input, size_t *size) {
     }
     int fileno = open (path, O_RDONLY);
     if (fileno == -1) {
-        fprintf (stderr, "Opening %s failed: %m\n", path);
+        fprintf (stderr, "Opening %s failed: %s\n", path, strerror(errno));
         return 1;
     }
 
@@ -669,19 +664,19 @@ int open_read_and_close (const char *path, void **input, size_t *size) {
         *size = stat_.st_size;
     *input = malloc (stat_.st_size + 1);
     if (!*input) {
-        fprintf (stderr, "malloc(2) failed: %m\n");
+        fprintf (stderr, "malloc(2) failed: %s\n", strerror(errno));
         close (fileno);
         return 1;
     }
     if (-1 == read (fileno, *input, stat_.st_size)) {
-        fprintf (stderr, "read(2) %s failed with: %m\n", path);
+        fprintf (stderr, "read(2) %s failed with: %s\n", path, strerror(errno));
         free (*input);
         close (fileno);
         return 1;
     }
     ((char*)(*input))[stat_.st_size] = '\0';
     if (close (fileno)) {
-        fprintf (stderr, "Error close(2) %s: %m\n", path);
+        fprintf (stderr, "Error close(2) %s: %s\n", path, strerror(errno));
         free (*input);
         return 1;
     }
