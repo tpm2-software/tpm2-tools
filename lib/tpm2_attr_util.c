@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "log.h"
 #include "tpm2_attr_util.h"
@@ -13,6 +14,20 @@ typedef struct _attrstrmap {
     UINT32 value;
     char *name[6];
 } attrstrmap;
+
+/* strcasestr() is a GNU extension; this is all we need of it */
+static bool contains_ignore_case(const char *haystack, const char *needle) {
+    size_t len = strlen(needle);
+    if (len == 0) {
+        return true;
+    }
+    for (; *haystack; haystack++) {
+        if (strncasecmp(haystack, needle, len) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
 
 static bool attrstrmap_string_to_attr(const attrstrmap *map, size_t map_size, char *str, UINT32 *attr) {
     char *token;
@@ -29,7 +44,7 @@ static bool attrstrmap_string_to_attr(const attrstrmap *map, size_t map_size, ch
     /* Unfortunately the value for TPM2_NT_ORDINARY is zero.
        As such we cannot just check if the masked out *attr value is non-zero below
        for conflict detection, but we have to do some special handling. */
-    if (strcasestr(str, "ordinary")) {
+    if (contains_ignore_case(str, "ordinary")) {
         tpm_nt_ordinary = true;
     }
 
