@@ -487,6 +487,8 @@ static const tss2_tool *tss2_tool_lookup(int *argc, char ***argv)
  */
 int main(int argc, char *argv[]) {
 
+    tpm2_platform_init(argc, argv);
+
     /* get rid of:
      *   other write + read + execute (7)
      */
