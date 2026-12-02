@@ -42,6 +42,6 @@ events:
     Calling EFI Application from Boot Option
 pcrs:
   sha1:
-    4  : 0xee01a03529a6b38b5ded18ab6ae8d771aaac1925
+    4  : "0xee01a03529a6b38b5ded18ab6ae8d771aaac1925"
   sha256:
-    4  : 0x3f263b96ccbc33bb53d808771f9ab1e02d4dec8854f9530f749cde853a723273
+    4  : "0x3f263b96ccbc33bb53d808771f9ab1e02d4dec8854f9530f749cde853a723273"
