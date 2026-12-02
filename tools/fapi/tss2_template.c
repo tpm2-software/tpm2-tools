@@ -12,7 +12,9 @@
 #include <termios.h>
 #include <unistd.h>
 #include <tss2/tss2_rc.h>
+#ifndef _WIN32
 #include <sys/wait.h>
+#endif
 #include <stdarg.h>
 #include <errno.h>
 
@@ -37,6 +39,7 @@ static void signal_termio_restore(__attribute__((unused)) int signumber) {
 }
 
 /* adapted from lib/tpm2_options.c for tss2 */
+#ifndef _WIN32
 static bool execute_man(char *prog_name, bool show_errors) {
     pid_t pid;
     int status;
@@ -74,6 +77,14 @@ static bool execute_man(char *prog_name, bool show_errors) {
 
     return true;
 }
+#else
+/* No man pager on Windows; the caller falls back to the short help. */
+static bool execute_man(char *prog_name, bool show_errors) {
+    UNUSED(prog_name);
+    UNUSED(show_errors);
+    return false;
+}
+#endif
 
 /* adapted from lib/tpm2_options.c for tss2 */
 static tpm2_option_code tss2_handle_options (
@@ -441,7 +452,7 @@ void tss2_tool_register(const tss2_tool *tool) {
 
 static const char *tss2_tool_name(const char *arg) {
 
-    const char *name = rindex(arg, '/');
+    const char *name = strrchr(arg, '/');
     if (name) {
         name++; // skip the '/'
     } else {

@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 
 #include <ctype.h>
-#include <dlfcn.h>
 #include <inttypes.h>
 #include <stddef.h>
 #include <stdio.h>
