@@ -16,6 +16,7 @@
 #include "log.h"
 #include "tpm2_errata.h"
 #include "tpm2_options.h"
+#include "tpm2_platform.h"
 #include "tpm2_tool.h"
 #include "tpm2_tool_output.h"
 
@@ -142,6 +143,8 @@ static void main_onexit(void) {
 }
 
 int main(int argc, char **argv) {
+
+    tpm2_platform_init(argc, argv);
 
     /* get rid of:
      *   owner execute (1)

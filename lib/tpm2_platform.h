@@ -7,6 +7,24 @@
 #include <sys/types.h>
 
 /**
+ * Process start-up that differs between platforms. Call it first thing
+ * in main(). On POSIX systems it does nothing.
+ *
+ * On Windows it switches stdin, stdout and stderr to binary mode, and
+ * sets the process-wide default mode of open()/fopen() (which also
+ * applies to libraries using the same C runtime) to binary. It also
+ * reduces argv[0] to the bare program name
+ * ("C:\x\tpm2_getrandom.exe" -> "tpm2_getrandom"), so that the
+ * dispatch on the tool name works.
+ *
+ * @param argc
+ *  The argc passed to main().
+ * @param argv
+ *  The argv passed to main(). argv[0] may be modified.
+ */
+void tpm2_platform_init(int argc, char *argv[]);
+
+/**
  * Reads one line from stdin. If stdin is a terminal (a console on
  * Windows), echo is turned off while reading, and the terminal state is
  * restored afterwards, also when the read is interrupted (SIGINT/SIGTERM

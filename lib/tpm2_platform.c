@@ -7,6 +7,8 @@
 #include <string.h>
 
 #ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
 #include <windows.h>
 #else
 #include <signal.h>
@@ -17,6 +19,40 @@
 #include "tpm2_platform.h"
 
 #ifdef _WIN32
+
+static void set_binary_mode(FILE *stream) {
+    int fd = _fileno(stream);
+    if (fd >= 0) {
+        _setmode(fd, _O_BINARY);
+    }
+}
+
+void tpm2_platform_init(int argc, char *argv[]) {
+
+    /* TPM data goes through stdio and files; never translate LF <-> CRLF */
+    _set_fmode(_O_BINARY);
+    set_binary_mode(stdin);
+    set_binary_mode(stdout);
+    set_binary_mode(stderr);
+
+    if (argc < 1 || !argv[0]) {
+        return;
+    }
+
+    char *name = argv[0];
+    for (char *p = argv[0]; *p; p++) {
+        if (*p == '/' || *p == '\\') {
+            name = p + 1;
+        }
+    }
+
+    size_t len = strlen(name);
+    if (len > 4 && _stricmp(name + len - 4, ".exe") == 0) {
+        name[len - 4] = '\0';
+    }
+
+    argv[0] = name;
+}
 
 static HANDLE console_in;
 static DWORD console_mode;
@@ -95,6 +131,10 @@ ssize_t tpm2_platform_read_password(char **lineptr, size_t *n) {
 }
 
 #else /* _WIN32 */
+
+void tpm2_platform_init(__attribute__((unused)) int argc,
+                        __attribute__((unused)) char *argv[]) {
+}
 
 static struct termios old;
 
