@@ -48,6 +48,10 @@ These are the available options:
         - eventDigest: Digest of the event; e.g. the digest of the measured file
         - eventName: Name of the event; e.g. the name of the measured file.
 
+    Event types reported as unknown may be displayed with descriptive names
+    in future versions of tpm2-tss. Such changes are not considered breaking
+    changes.
+
 [common tss2 options](common/tss2-options.md)
 
 # EXAMPLE
