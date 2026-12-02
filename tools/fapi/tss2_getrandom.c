@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 
+#include <errno.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -79,8 +80,8 @@ static int tss2_tool_onrun (FAPI_CONTEXT *fctx) {
     if (ctx.hex) {
         char* str = malloc (ctx.numBytes*2 + 1);
         if (!str) {
+            LOG_ERR ("malloc(2) failed: %s", strerror(errno));
             Fapi_Free (data);
-            LOG_ERR ("malloc(2) failed: %m\n");
             return 1;
         }
         for (size_t i = 0; i<ctx.numBytes; i++) {
