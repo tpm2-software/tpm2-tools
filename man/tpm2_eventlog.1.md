@@ -15,6 +15,11 @@ passed to the tool as the final positional parameter. If this parameter is
 omitted the tool will return an error. The format of this log documented in
 the "TCG PC Client Platform Firmware Profile Specification".
 
+Unrecognized event types are displayed as "Unknown event type" followed by
+their hexadecimal value. Future versions of tpm2-tools may display
+descriptive names for these event types instead. Such changes are not
+considered breaking changes.
+
 # OPTIONS
 
   * **\--eventlog-version**=_NATURAL_NUMBER_:
