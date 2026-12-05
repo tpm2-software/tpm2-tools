@@ -90,6 +90,18 @@ tool_rc tpm2_util_object_load_auth(ESYS_CONTEXT *ctx, const char *objectstr,
         bool is_restricted_pswd_session, tpm2_handle_flags flags);
 
 /**
+ * Same as tpm2_util_object_load_auth, except that a TSS2 PRIVATE KEY PEM file
+ * resolves to the *parent* of the key instead of the key itself. The public
+ * and private portions of the key are made available in
+ * tpm2_util_object_tsspem_pub and tpm2_util_object_tsspem_priv.
+ * This is for tpm2_load, which loads the key itself.
+ */
+tool_rc tpm2_util_object_load_tsspem_parent_auth(ESYS_CONTEXT *ctx,
+        const char *objectstr, const char *auth,
+        tpm2_loaded_object *outobject, bool is_restricted_pswd_session,
+        tpm2_handle_flags flags);
+
+/**
  * Fetches the unmarshalled public and private portions of the
  * TSS Privkey object.
  * 

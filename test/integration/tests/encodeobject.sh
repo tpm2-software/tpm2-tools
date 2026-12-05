@@ -45,6 +45,18 @@ tpm2 encodeobject -C $Pem_persistent_parent -u $pem_file.pub \
 
 tpm2 load -r $pem_file.pem -c $pem_file.ctx
 
+# test that a TSS PEM file passed as an object context resolves to the key
+# itself and not to its parent
+
+tpm2 readpublic -c $pem_file.ctx -n $pem_file.ctx.name
+tpm2 readpublic -c $pem_file.pem -n $pem_file.pem.name
+cmp $pem_file.ctx.name $pem_file.pem.name
+
+echo "message" > $pem_file.msg
+tpm2 sign -c $pem_file.pem -g sha256 -o $pem_file.sig $pem_file.msg
+tpm2 verifysignature -c $pem_file.ctx -g sha256 -m $pem_file.msg \
+-s $pem_file.sig
+
 PARENTVAL=`openssl asn1parse -in $pem_file.pem -inform pem | awk '{print $7}'`
 if egrep -q "^:-[0-9a-fA-F]{8}" <<< "$PARENTVAL"
 then

@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 
 #include "files.h"
 #include "log.h"
@@ -280,8 +281,18 @@ ret:
     return rc;
 }
 
-static tool_rc tpm2_util_object_load_tsspem(ESYS_CONTEXT *ctx,
-        const char *objectstr, tpm2_loaded_object *outobject) {
+/*
+ * Resolve the parent of a TSS2 PRIVATE KEY PEM file into outobject. As a side
+ * effect the public and private portions are stored in
+ * tpm2_util_object_tsspem_pub / tpm2_util_object_tsspem_priv.
+ * *is_temporary_parent is set when the parent is a primary key created just
+ * for this purpose, which the caller has to flush when it is done with it.
+ */
+static tool_rc tpm2_util_object_load_tsspem_parent(ESYS_CONTEXT *ctx,
+        const char *objectstr, tpm2_loaded_object *outobject,
+        bool *is_temporary_parent) {
+
+    *is_temporary_parent = false;
 
     /*
      * fetch out the various parts of the PEM file using openssl API
@@ -308,6 +319,7 @@ static tool_rc tpm2_util_object_load_tsspem(ESYS_CONTEXT *ctx,
             return rc;
         }
 
+        *is_temporary_parent = true;
         outobject->tr_handle = obj_parent;
         rc = Esys_TR_GetTpmHandle(ctx, obj_parent,
             &outobject->handle);
@@ -328,6 +340,52 @@ static tool_rc tpm2_util_object_load_tsspem(ESYS_CONTEXT *ctx,
     }
 
     return rc;
+}
+
+/*
+ * Load the key of a TSS2 PRIVATE KEY PEM file under its parent and return the
+ * loaded key in outobject.
+ */
+static tool_rc tpm2_util_object_load_tsspem(ESYS_CONTEXT *ctx,
+        const char *objectstr, tpm2_loaded_object *outobject) {
+
+    tpm2_loaded_object parent = { 0 };
+    bool is_temporary_parent = false;
+    tool_rc rc = tpm2_util_object_load_tsspem_parent(ctx, objectstr, &parent,
+        &is_temporary_parent);
+    if (rc != tool_rc_success) {
+        return rc;
+    }
+
+    /*
+     * Per the TSS2 PRIVATE KEY format the parent's auth value is empty, see
+     * tpm2_load.
+     */
+    ESYS_TR key = ESYS_TR_NONE;
+    TSS2_RC rval = Esys_Load(ctx, parent.tr_handle, ESYS_TR_PASSWORD,
+        ESYS_TR_NONE, ESYS_TR_NONE, &tpm2_util_object_tsspem_priv,
+        &tpm2_util_object_tsspem_pub, &key);
+    if (is_temporary_parent) {
+        TSS2_RC flush_rval = Esys_FlushContext(ctx, parent.tr_handle);
+        if (flush_rval != TSS2_RC_SUCCESS) {
+            LOG_WARN("Unable to flush the temporary parent of \"%s\"",
+                objectstr);
+        }
+    }
+    if (rval != TSS2_RC_SUCCESS) {
+        LOG_PERR(Esys_Load, rval);
+        return tool_rc_from_tpm(rval);
+    }
+
+    outobject->tr_handle = key;
+    outobject->path = objectstr;
+    rval = Esys_TR_GetTpmHandle(ctx, key, &outobject->handle);
+    if (rval != TSS2_RC_SUCCESS) {
+        LOG_PERR(Esys_TR_GetTpmHandle, rval);
+        return tool_rc_general_error;
+    }
+
+    return tool_rc_success;
 }
 
 static tool_rc tpm2_util_object_do_ctx_file(ESYS_CONTEXT *ctx,
@@ -351,7 +409,8 @@ static tool_rc tpm2_util_object_do_ctx_file(ESYS_CONTEXT *ctx,
 
 static tool_rc tpm2_util_object_load2(ESYS_CONTEXT *ctx, const char *objectstr,
         const char *auth, bool do_auth, tpm2_loaded_object *outobject,
-        bool is_restricted_pswd_session, tpm2_handle_flags flags) {
+        bool is_restricted_pswd_session, tpm2_handle_flags flags,
+        bool tsspem_parent_only) {
 
     tool_rc rc = tool_rc_success;
     if (do_auth) {
@@ -371,9 +430,33 @@ static tool_rc tpm2_util_object_load2(ESYS_CONTEXT *ctx, const char *objectstr,
         return tool_rc_general_error;
     }
 
-    // 1. Attempt objectstr as a file path for context file.
     FILE *f = fopen(objectstr, "rb");
     if (f) {
+        /*
+         * 1. A file that starts with a PEM header is a TSSPEM/
+         * TSS-PRIVATE-KEY file. It is never a context file nor a handle.
+         */
+        static const char pem_header[] = "-----BEGIN ";
+        char head[sizeof(pem_header) - 1];
+        bool is_pem = fread(head, 1, sizeof(head), f) == sizeof(head) &&
+            memcmp(head, pem_header, sizeof(head)) == 0;
+        if (is_pem) {
+            fclose(f);
+            if (tsspem_parent_only) {
+                bool is_temporary_parent;
+                rc = tpm2_util_object_load_tsspem_parent(ctx, objectstr,
+                    outobject, &is_temporary_parent);
+            } else {
+                rc = tpm2_util_object_load_tsspem(ctx, objectstr, outobject);
+            }
+            if (rc != tool_rc_success) {
+                LOG_ERR("Cannot load TSS2 PEM file \"%s\"", objectstr);
+            }
+            return rc;
+        }
+        rewind(f);
+
+        // 2. Attempt objectstr as a file path for context file.
         rc = tpm2_util_object_do_ctx_file(ctx, objectstr, f, outobject);
         fclose(f);
         if (rc == tool_rc_success) {
@@ -381,30 +464,25 @@ static tool_rc tpm2_util_object_load2(ESYS_CONTEXT *ctx, const char *objectstr,
         }
     }
 
-    // 2. Attempt converting objectstr to a hierarchy or raw handle
+    // 3. Attempt converting objectstr to a hierarchy or raw handle
     TPMI_RH_PROVISION handle;
     bool result = tpm2_util_handle_from_optarg(objectstr, &handle, flags);
-    if (result) {
-        outobject->handle = handle;
-        outobject->path = NULL;
-        return tpm2_util_sys_handle_to_esys_handle(ctx, outobject->handle,
-            &outobject->tr_handle);
-    }
-
-    // 3. Attempt objectstr as a file path for TSSPEM/ TSS-PRIVATE-KEY
-    rc = tpm2_util_object_load_tsspem(ctx, objectstr, outobject);
-    if (rc != tool_rc_success) {
+    if (!result) {
         LOG_ERR("Cannot make sense of object context \"%s\"", objectstr);
+        return tool_rc_general_error;
     }
 
-    return rc;
+    outobject->handle = handle;
+    outobject->path = NULL;
+    return tpm2_util_sys_handle_to_esys_handle(ctx, outobject->handle,
+        &outobject->tr_handle);
 }
 
 tool_rc tpm2_util_object_load(ESYS_CONTEXT *ctx, const char *objectstr,
         tpm2_loaded_object *outobject, tpm2_handle_flags flags) {
 
     return tpm2_util_object_load2(ctx, objectstr, NULL, false, outobject,
-        false, flags);
+        false, flags, false);
 }
 
 tool_rc tpm2_util_object_load_auth(ESYS_CONTEXT *ctx, const char *objectstr,
@@ -412,5 +490,14 @@ tool_rc tpm2_util_object_load_auth(ESYS_CONTEXT *ctx, const char *objectstr,
         bool is_restricted_pswd_session, tpm2_handle_flags flags) {
 
     return tpm2_util_object_load2(ctx, objectstr, auth, true, outobject,
-            is_restricted_pswd_session, flags);
+            is_restricted_pswd_session, flags, false);
+}
+
+tool_rc tpm2_util_object_load_tsspem_parent_auth(ESYS_CONTEXT *ctx,
+        const char *objectstr, const char *auth,
+        tpm2_loaded_object *outobject, bool is_restricted_pswd_session,
+        tpm2_handle_flags flags) {
+
+    return tpm2_util_object_load2(ctx, objectstr, auth, true, outobject,
+            is_restricted_pswd_session, flags, true);
 }
