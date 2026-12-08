@@ -5,7 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <uchar.h>
-#include <endian.h>
 
 #include <tss2/tss2_tpm2_types.h>
 
@@ -16,6 +15,7 @@
 #include "tpm2_eventlog_yaml.h"
 #include "tpm2_tool.h"
 #include "tpm2_tool_output.h"
+#include "tpm2_systemdeps.h"
 
 #ifdef HAVE_CONFIG_H
 #include <config.h>

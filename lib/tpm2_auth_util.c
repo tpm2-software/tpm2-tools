@@ -5,9 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <termios.h>
 #include <unistd.h>
-#include <signal.h>
 
 #include "files.h"
 #include "log.h"
@@ -17,6 +15,7 @@
 #include "tpm2_policy.h"
 #include "tpm2_alg_util.h"
 #include "tpm2_capability.h"
+#include "tpm2_platform.h"
 
 #define HEX_PREFIX "hex:"
 #define HEX_PREFIX_LEN sizeof(HEX_PREFIX) - 1
@@ -32,14 +31,6 @@
 
 #define PCR_PREFIX "pcr:"
 #define PCR_PREFIX_LEN sizeof(PCR_PREFIX) - 1
-
-static struct termios old;
-
-/* When the program is interrupted during callbacks,
- * restore the old termios state (with ICANON and ECHO) */
-static void signal_termio_restore(__attribute__((unused)) int signumber) {
-    tcsetattr (STDIN_FILENO, TCSANOW, &old);
-}
 
 static bool handle_hex_password(const char *password, TPM2B_AUTH *auth) {
 
@@ -91,26 +82,10 @@ static tool_rc get_auth_for_file_param(const char* password, TPM2B_AUTH *auth) {
          * Prompt the user for the password with echoing
          * disabled.
          */
-        struct termios new;
-        tcgetattr (STDIN_FILENO, &old);
-        new = old;
-        new.c_lflag &= ~(ICANON | ECHO);
-        struct sigaction signal_action;
-        memset (&signal_action, 0, sizeof signal_action);
-        signal_action.sa_handler = signal_termio_restore;
-        sigaction (SIGTERM, &signal_action, NULL);
-        sigaction (SIGINT, &signal_action, NULL);
-        tcsetattr (STDIN_FILENO, TCSANOW, &new);
-
         printf("Enter Password: ");
         fflush(stdout);
 
-        ssize_t read = getline((char **)&buffer, &size, stdin);
-
-        tcsetattr (STDIN_FILENO, TCSANOW, &old);
-        signal_action.sa_handler = SIG_DFL;
-        sigaction (SIGTERM, &signal_action, NULL);
-        sigaction (SIGINT, &signal_action, NULL);
+        ssize_t read = tpm2_platform_read_password((char **)&buffer, &size);
 
         if (read < 0) {
             LOG_ERR("Could not get stdin, error: \"%s\"", strerror(errno));

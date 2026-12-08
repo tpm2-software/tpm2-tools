@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 
+#include <errno.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,7 +34,7 @@ static inline bool extract_pcrs(char *input, uint32_t **output, size_t *list_siz
     while ((temp = strchr (temp+1, ','))) size++;
     *output = malloc (sizeof(uint32_t) * (size));
     if (!*output) {
-        fprintf (stderr, "malloc failed: %m\n");
+        fprintf (stderr, "malloc failed: %s\n", strerror(errno));
         return false;
     }
     char *x = strtok_r (input, ",", &temp);
