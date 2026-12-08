@@ -46,6 +46,6 @@ events:
     VariableData: "01"
 pcrs:
   sha1:
-    7  : 0x3a1ea200b8fafe60c290e903c5e6443cfef67f04
+    7  : "0x3a1ea200b8fafe60c290e903c5e6443cfef67f04"
   sha256:
-    7  : 0xe58ada1ba75f2e4722b539824598ad5e10c55f2e4aeab2033f3b0a8ee3f3eca6
+    7  : "0xe58ada1ba75f2e4722b539824598ad5e10c55f2e4aeab2033f3b0a8ee3f3eca6"
