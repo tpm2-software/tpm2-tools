@@ -100,4 +100,39 @@ tpm2 quote -Q -c ek.ctx -g sha256 -l sha1:0,1,2,3 -o quote.pcrs -m quote.msg -s 
 # Signature verification
 tpm2 checkquote -u ek.pub -m quote.msg -s quote.sig -f quote.pcrs
 
+# Verify a quote against an eventlog larger than 64 KiB: the Spec ID event of
+# a fixture, followed by one 70000 byte EV_IPL event that extends PCR 16
+python - $TPM2_TOOLS_TEST_FIXTURES/event.bin evlog.bin evlog.digest << 'pyscript'
+import hashlib
+import struct
+import sys
+
+with open(sys.argv[1], "rb") as f:
+    log = f.read()
+log = log[:32 + struct.unpack_from("<I", log, 28)[0]]
+
+data = bytes(70000)
+# sha1, sha256, sha384 and sha512, the algorithms listed by the Spec ID event
+algs = [(0x4, "sha1"), (0xb, "sha256"), (0xc, "sha384"), (0xd, "sha512")]
+log += struct.pack("<III", 16, 0xd, len(algs))
+for alg_id, name in algs:
+    log += struct.pack("<H", alg_id) + hashlib.new(name, data).digest()
+log += struct.pack("<I", len(data)) + data
+
+with open(sys.argv[2], "wb") as f:
+    f.write(log)
+with open(sys.argv[3], "w") as f:
+    f.write(hashlib.sha256(data).hexdigest())
+pyscript
+
+tpm2 pcrreset 16
+
+tpm2 pcrextend 16:sha256=$(cat evlog.digest)
+
+tpm2 quote -c ecc.ak -l sha256:16 -q nonce.bin -m quote.bin -s quote.sig \
+-o quote.pcr -g sha256
+
+tpm2 checkquote -u ecc.ak.pem -m quote.bin -s quote.sig -f quote.pcr -g sha256 \
+-q nonce.bin -e evlog.bin
+
 exit 0
