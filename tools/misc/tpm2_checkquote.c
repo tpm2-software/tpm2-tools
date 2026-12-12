@@ -525,13 +525,24 @@ static bool eventlog_from_file(tpm2_eventlog_context *evctx, const char *file_pa
         return false;
     }
 
-    uint16_t size_tmp = size;
-    if (!files_load_bytes_from_path(file_path, eventlog, &size_tmp)) {
+    FILE *f = fopen(file_path, "rb");
+    if (!f) {
+        LOG_ERR("Could not open file \"%s\" error %s", file_path,
+                strerror(errno));
         free(eventlog);
         return false;
     }
 
-    bool rc = parse_eventlog(evctx, eventlog, size);
+    /* files_load_bytes_from_path() is limited to UINT16 sizes, eventlogs can be larger */
+    bool rc = files_read_bytes(f, eventlog, size);
+    fclose(f);
+    if (!rc) {
+        LOG_ERR("Could not read file \"%s\"", file_path);
+        free(eventlog);
+        return false;
+    }
+
+    rc = parse_eventlog(evctx, eventlog, size);
     free(eventlog);
 
     return rc;
