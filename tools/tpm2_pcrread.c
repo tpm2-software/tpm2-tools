@@ -9,6 +9,7 @@
 #include "tpm2_alg_util.h"
 #include "tpm2_convert.h"
 #include "tpm2_tool.h"
+#include "tpm2_util.h"
 #include "files.h"
 
 #define MAX_AUX_SESSIONS 3
@@ -43,6 +44,7 @@ struct listpcr_context {
     const char *cp_hash_path;
     TPM2B_DIGEST cp_hash;
     bool is_command_dispatch;
+    bool fail_on_empty;
     TPMI_ALG_HASH parameter_hash_algorithm;
 };
 
@@ -65,6 +67,32 @@ static tool_rc pcrread(ESYS_CONTEXT *ectx, ESYS_TR session_handle_1,
     }
 
     return rc;
+}
+
+static bool pcrs_have_digest_data(void) {
+
+    size_t selected = 0;
+    for (UINT32 i = 0; i < ctx.pcr_selections.count; i++) {
+        const TPMS_PCR_SELECTION *sel = &ctx.pcr_selections.pcrSelections[i];
+        for (unsigned int pcr_id = 0; pcr_id < sel->sizeofSelect * 8u;
+                pcr_id++) {
+            if (tpm2_util_is_pcr_select_bit_set(sel, pcr_id)) {
+                selected++;
+            }
+        }
+    }
+
+    size_t digests = 0;
+    for (size_t i = 0; i < ctx.pcrs.count; i++) {
+        for (UINT32 j = 0; j < ctx.pcrs.pcr_values[i].count; j++) {
+            if (ctx.pcrs.pcr_values[i].digests[j].size == 0) {
+                return false;
+            }
+            digests++;
+        }
+    }
+
+    return selected > 0 && digests >= selected;
 }
 
 static tool_rc process_outputs(ESYS_CONTEXT *ectx) {
@@ -91,6 +119,11 @@ static tool_rc process_outputs(ESYS_CONTEXT *ectx) {
     /*
      * 2. Outputs generated after TPM2_CC_<command> dispatch
      */
+    if (ctx.fail_on_empty && !pcrs_have_digest_data()) {
+        LOG_ERR("No digest data returned for the selected PCRs");
+        return tool_rc_general_error;
+    }
+
     bool success = pcr_print_values(&ctx.pcr_selections, &ctx.pcrs);
     if (success && ctx.output_file) {
         if (ctx.format == pcrs_output_format_values) {
@@ -218,6 +251,9 @@ static bool on_option(char key, char *value) {
     case 0:
         ctx.cp_hash_path = value;
         break;
+    case 1:
+        ctx.fail_on_empty = true;
+        break;
     }
 
     return true;
@@ -249,7 +285,8 @@ static bool tpm2_tool_onstart(tpm2_options **opts) {
          { "output",         required_argument, NULL, 'o' },
          { "pcrs_format",    required_argument, NULL, 'F' },
          { "cphash",         required_argument, 0,     0  },
-         { "session",        required_argument, NULL, 'S' }
+         { "session",        required_argument, NULL, 'S' },
+         { "fail-on-empty",  no_argument,       NULL,  1  }
      };
 
     *opts = tpm2_options_new("o:F:S:", ARRAY_LEN(topts), topts, on_option, on_arg,
