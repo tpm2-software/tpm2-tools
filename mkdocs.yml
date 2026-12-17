@@ -21,6 +21,7 @@ nav:
     - tpm2_clockrateadjust: man/tpm2_clockrateadjust.1.md
     - tpm2_commit: man/tpm2_commit.1.md
     - tpm2_create: man/tpm2_create.1.md
+    - tpm2_createloaded: man/tpm2_createloaded.1.md
     - tpm2_createak: man/tpm2_createak.1.md
     - tpm2_createek: man/tpm2_createek.1.md
     - tpm2_createpolicy: man/tpm2_createpolicy.1.md

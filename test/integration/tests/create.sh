@@ -3,7 +3,7 @@
 source helpers.sh
 
 cleanup() {
-  rm -f key.pub key.priv policy.bin out.pub key.ctx
+  rm -f key.pub key.priv policy.bin out.pub key.ctx creation.data
 
   if [ $(ina "$@" "keep-context") -ne 0 ]; then
     rm -f context.out
@@ -70,6 +70,15 @@ if is_alg_supported aes256ofb; then
   test "$mode" == "ofb"
 fi
 
+# Test that -c loads the object via TPM2_Create + TPM2_Load (never the
+# deprecated TPM2_CreateLoaded), so creation outputs remain available
+# together with the loaded object context.
+tpm2 create -Q -C context.out -G ecc -u key.pub -r key.priv -c key.ctx \
+--creation-data creation.data
+tpm2 readpublic -Q -c key.ctx > /dev/null
+test -s creation.data
+rm -f creation.data
+
 exit 0
 
 #
@@ -82,7 +91,7 @@ for alg in "rsa1024:rsaes" "ecc384:ecdaa4-sha256"; do
   fi
 done
 
-# Test createloaded support
+# Test create with loaded context support
 tpm2 create -C context.out -u key.pub -r key.priv -c key.ctx
 tpm2 readpublic -c key.ctx 2>/dev/null
 

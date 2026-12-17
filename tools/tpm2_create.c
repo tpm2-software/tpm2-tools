@@ -60,7 +60,6 @@ struct tpm_create_ctx {
         ESYS_TR object_handle;
     } object;
 
-    bool is_createloaded;
     bool autoflush;
     /*
      * Parameter hashes
@@ -113,58 +112,47 @@ static bool load_outside_info(TPM2B_DATA *outside_info) {
         &outside_info->size, outside_info->buffer);
 }
 
-static void print_help_message() {
-
-    static const char *msg =
-        "NOTE: The TPM does not support CreateLoaded command!\n"
-        "Use tpm2_create with the -u and -r options and then\n"
-        "call tpm2_load with -c and use the -u and -r outputs\n"
-        "of tpm2_create in tpm2_load.";
-
-    tpm2_tool_output("%s\n", msg);
-}
-
 static tool_rc create(ESYS_CONTEXT *ectx) {
 
     TSS2_RC rval;
 
     /*
-     * 1. TPM2_CC_<command> OR Retrieve cpHash
+     * TPM2_CC_Create is always used here, even when -c requests a loaded
+     * object context: TPM2_CC_CreateLoaded is deprecated and may not be
+     * supported by the TPM. Use tpm2_createloaded(1) to explicitly invoke
+     * TPM2_CC_CreateLoaded.
+     *
+     * Outside data is optional. If not specified default to 0
      */
-
-    /* TPM2_CC_CreateLoaded */
-    if (ctx.is_createloaded) {
-        tool_rc tmp_rc;
-        tmp_rc = tpm2_create_loaded(ectx, &ctx.parent.object,
-            &ctx.object.sensitive, &ctx.object.in_public, &ctx.object.object_handle,
-            &ctx.object.out_private, &ctx.object.out_public, &ctx.cp_hash,
-            &ctx.rp_hash, ctx.parameter_hash_algorithm,
-            ctx.aux_session_handle[0], ctx.aux_session_handle[1]);
-        if (tmp_rc != tool_rc_success) {
-            if (tmp_rc == tool_rc_unsupported) {
-                print_help_message();
-            }
-            return tmp_rc;
-        }
+    bool result = ctx.object.outside_info_data ?
+        load_outside_info(&ctx.object.outside_info) : true;
+    if (!result) {
+        return tool_rc_general_error;
     }
 
-    /* TPM2_CC_Create */
-    if (!ctx.is_createloaded) {
-        /*
-         * Outside data is optional. If not specified default to 0
-         */
-        bool result = ctx.object.outside_info_data ?
-        load_outside_info(&ctx.object.outside_info) : true;
-        if (!result) {
-            return tool_rc_general_error;
-        }
+    tool_rc tmp_rc = tpm2_create(ectx, &ctx.parent.object,
+        &ctx.object.sensitive, &ctx.object.in_public,
+        &ctx.object.outside_info, &ctx.object.creation_pcr,
+        &ctx.object.out_private, &ctx.object.out_public,
+        &ctx.object.creation_data, &ctx.object.creation_hash,
+        &ctx.object.creation_ticket, &ctx.cp_hash, &ctx.rp_hash,
+        ctx.parameter_hash_algorithm, ctx.aux_session_handle[0],
+        ctx.aux_session_handle[1]);
+    if (tmp_rc != tool_rc_success) {
+        return tmp_rc;
+    }
 
-        tool_rc tmp_rc = tpm2_create(ectx, &ctx.parent.object,
-            &ctx.object.sensitive, &ctx.object.in_public,
-            &ctx.object.outside_info, &ctx.object.creation_pcr,
-            &ctx.object.out_private, &ctx.object.out_public,
-            &ctx.object.creation_data, &ctx.object.creation_hash,
-            &ctx.object.creation_ticket, &ctx.cp_hash, &ctx.rp_hash,
+    /*
+     * Load the newly created object so that -c can save its context.
+     * A cpHash-only invocation does not dispatch TPM2_CC_Create and
+     * check_options() already rejects -c in that case, so out_private
+     * and out_public are only dereferenced after a real dispatch.
+     * The cp/rp hashes recorded above are those of TPM2_CC_Create;
+     * the follow-up TPM2_CC_Load is not hashed.
+     */
+    if (ctx.object.ctx_path && ctx.is_command_dispatch) {
+        tmp_rc = tpm2_load(ectx, &ctx.parent.object, ctx.object.out_private,
+            ctx.object.out_public, &ctx.object.object_handle, NULL,
             ctx.parameter_hash_algorithm, ctx.aux_session_handle[0],
             ctx.aux_session_handle[1]);
         if (tmp_rc != tool_rc_success) {
@@ -207,7 +195,7 @@ static tool_rc process_output(ESYS_CONTEXT *ectx) {
      * 1. Outputs that do not require TPM2_CC_<command> dispatch
      */
     bool is_file_op_success = true;
-    if (ctx.is_createloaded && ctx.object.template_data_path) {
+    if (ctx.object.template_data_path) {
         is_file_op_success = files_save_template(
             &ctx.object.in_public.publicArea, ctx.object.template_data_path);
 
@@ -236,7 +224,7 @@ static tool_rc process_output(ESYS_CONTEXT *ectx) {
 
     /* TPM2_CC_Create outputs */
     tool_rc rc = tool_rc_success;
-    if (!ctx.is_createloaded && ctx.object.creation_data_file &&
+    if (ctx.object.creation_data_file &&
         ctx.object.creation_data->size) {
         is_file_op_success = files_save_creation_data(ctx.object.creation_data,
             ctx.object.creation_data_file);
@@ -248,7 +236,7 @@ static tool_rc process_output(ESYS_CONTEXT *ectx) {
         }
     }
 
-    if (!ctx.is_createloaded && ctx.object.creation_ticket_file &&
+    if (ctx.object.creation_ticket_file &&
         ctx.object.creation_ticket->digest.size) {
         is_file_op_success = files_save_creation_ticket(
             ctx.object.creation_ticket, ctx.object.creation_ticket_file);
@@ -260,7 +248,7 @@ static tool_rc process_output(ESYS_CONTEXT *ectx) {
         }
     }
 
-    if (!ctx.is_createloaded && ctx.object.creation_hash_file &&
+    if (ctx.object.creation_hash_file &&
         ctx.object.creation_hash->size) {
         is_file_op_success = files_save_digest(ctx.object.creation_hash,
             ctx.object.creation_hash_file);
@@ -287,7 +275,7 @@ create_out:
         return rc;
     }
 
-    /* Common- TPM2_CC_Create/ TPM2_CC_CreateLoaded outputs*/
+    /* TPM2_CC_Create outputs */
     tpm2_util_public_to_yaml(ctx.object.out_public, NULL);
 
     if (ctx.object.public_path) {
@@ -392,11 +380,6 @@ static tool_rc process_inputs(ESYS_CONTEXT *ectx, tpm2_option_flags flags) {
         ctx.object.in_public.publicArea.type != TPM2_ALG_KEYEDHASH) {
         LOG_ERR("Only TPM2_ALG_KEYEDHASH algorithm is allowed when sealing data");
         return tool_rc_general_error;
-    }
-
-    /* Check command type */
-    if ((ctx.object.ctx_path || ctx.object.template_data_path)) {
-        ctx.is_createloaded = true;
     }
 
     /*

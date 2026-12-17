@@ -13,7 +13,10 @@
 **tpm2_create**(1) - Create a child object. The object can either be a key or
 a sealing object. A sealing object allows to seal user data to the TPM, with a
 maximum size of 128 bytes. Additionally it will load the created object if the
-**-c** is specified.
+**-c** is specified. This tool always uses the TPM2_Create command, followed
+by TPM2_Load when **-c** is specified; it never uses the deprecated
+TPM2_CreateLoaded command. Use **tpm2_createloaded**(1) to explicitly invoke
+TPM2_CreateLoaded.
 
 # OPTIONS
 
@@ -87,10 +90,13 @@ These options for creating the TPM entity:
   * **-c**, **\--key-context**=_FILE_:
 
     The output file which contains the key context, optional. The key context is
-    analogous to the context file produced by **tpm2_load**(1), however is
-    generated via a **tpm2_createloaded**(1) command. This option can be used to
-    avoid the normal **tpm2_create**(1) and **tpm2_load**(1) command sequences
-    and do it all in one command, atomically.
+    analogous to the context file produced by **tpm2_load**(1). When this
+    option is specified, the created object is loaded with TPM2_Load after
+    TPM2_Create, so the normal **tpm2_create**(1) and **tpm2_load**(1) command
+    sequence can be done with a single tool invocation. Creation outputs such
+    as **\--creation-data** remain available together with **-c**. The
+    **\--cphash** and **\--rphash** values are those of TPM2_Create; the
+    follow-up TPM2_Load is not hashed.
 
   * **\--creation-data**=_FILE_:
 
@@ -198,12 +204,10 @@ tpm2_create -C primary.ctx -i seal.dat -u obj.pub -r obj.priv
 Normally, when creating an object, only the public and private portions of the
 object are returned and the caller needs to use tpm2\_load(1) to load those
 public and private portions to the TPM before being able to use the object.
-However, this can be accomplished within this command as well, when supported
-by the TPM. You can verify your TPM supports this feature by checking
-that tpm2\_getcap(1) commands returns TPM2\_CC\_CreateLoaded in the command set.
-If your TPM does not support TPM2\_CC\_CreateLoaded an unsuported command code
-error will be returned. If it's not supported one must use tpm2\_load(1). See
-that manpage for details on its usage.
+However, this can be accomplished within this command as well by specifying
+**-c**, which loads the object with TPM2_Load after creating it with
+TPM2_Create. This works whether or not the TPM supports the deprecated
+TPM2_CreateLoaded command; see **tpm2_createloaded**(1) for that command.
 
 ```bash
 tpm2_create -C primary.ctx -G ecc -u obj.pub -r obj.priv -c ecc.ctx
