@@ -63,6 +63,8 @@ These options control the certification:
     Data given as a Hex string or binary file to qualify the certification, optional.
     This is typically used to add a nonce against replay attacks.
     The default is:  0x00, 0xff, 0x55, 0xaa
+    Pass an empty string (`-q ""`) or an empty file to use empty qualifying
+    data instead of the default.
 
 
   * **-s**, **\--signature**=_FILE_:

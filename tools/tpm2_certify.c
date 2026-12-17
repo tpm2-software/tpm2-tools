@@ -262,10 +262,17 @@ static bool on_option(char key, char *value) {
         ctx.file_path.sig = value;
         break;
     case 'q':
+        /* An empty string explicitly requests empty qualifying data,
+         * overriding the non-empty default. An empty file has the
+         * same effect via tpm2_util_bin_from_hex_or_file() below.
+         */
+        if (value[0] == '\0') {
+            ctx.qualifying_data.size = 0;
+            break;
+        }
         ctx.qualifying_data.size = sizeof(ctx.qualifying_data.buffer);
         return tpm2_util_bin_from_hex_or_file(value,
             &ctx.qualifying_data.size, ctx.qualifying_data.buffer);
-        break;
     case 0:
         ctx.cp_hash_path = value;
         break;

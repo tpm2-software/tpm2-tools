@@ -4,7 +4,7 @@ source helpers.sh
 
 cleanup() {
     rm -f primary.ctx certify.ctx certify.pub certify.priv certify.name \
-    attest.out sig.out &>/dev/null
+    attest.out sig.out empty.qualifying &>/dev/null
 
     if [ "$1" != "no-shut-down" ]; then
         shut_down
@@ -62,6 +62,31 @@ tpm2 certify \
     -g sha256 -o attest.out -f plain -s sig.out
 
 tpm2 print -t TPMS_ATTEST attest.out| grep 0f0f0f0f > /dev/null
+
+verify_signature_with_ssl
+
+# Test with empty qualifying data, overriding the non-empty default.
+# Both an empty string and an empty file must result in empty extraData.
+
+tpm2 certify \
+    -c primary.ctx -P signedpass \
+    -C certify.ctx -p certifypass \
+    -q "" \
+    -g sha256 -o attest.out -f plain -s sig.out
+
+tpm2 print -t TPMS_ATTEST attest.out | grep -E '^extraData:[[:space:]]*$' > /dev/null
+
+verify_signature_with_ssl
+
+: > empty.qualifying
+
+tpm2 certify \
+    -c primary.ctx -P signedpass \
+    -C certify.ctx -p certifypass \
+    -q empty.qualifying \
+    -g sha256 -o attest.out -f plain -s sig.out
+
+tpm2 print -t TPMS_ATTEST attest.out | grep -E '^extraData:[[:space:]]*$' > /dev/null
 
 verify_signature_with_ssl
 
