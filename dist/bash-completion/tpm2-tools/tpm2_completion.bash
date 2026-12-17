@@ -716,6 +716,79 @@ _tpm2_create()
     } &&
     complete -F _tpm2_create tpm2_create
 # ex: filetype=sh
+# bash completion for tpm2_createloaded                   -*- shell-script -*-
+_tpm2_createloaded()
+    {
+        local auth_methods=(str: hex: file: file:- session: pcr:)
+
+        local hash_methods=(sha1 sha256 sha384 sha512)
+
+        local format_methods=(tss plain)
+
+        local signing_scheme=(rsassa rsapss ecdsa ecdaa sm2 ecshnorr hmac)
+
+        local key_object=(rsa ecc aes camellia hmac xor keyedhash)
+
+        local key_attributes=(\| fixedtpm stclear fixedparent \
+        sensitivedataorigin userwithauth adminwithpolicy noda \
+        encrypteddupplication restricted decrypt sign)
+
+        local nv_attributes=(\| ppwrite ownerwrite authwrite policywrite \
+        policydelete writelocked writeall writedefine write_stclear \
+        globallock ppread ownerread authread policyread no_da orderly \
+        clear_stclear readlocked written platformcreate read_stclear)
+
+        local cur prev words cword split
+        _init_completion -s || return
+        case $prev in
+            -h | --help)
+                COMPREPLY=( $(compgen -W "man no-man" -- "$cur") )
+                return;;
+            -T | --tcti)
+                COMPREPLY=( $(compgen -W "tabrmd mssim device none" -- "$cur") )
+                return;;
+            -C | --parent-context)
+                _filedir
+                return;;
+            -P | --parent-auth)
+                COMPREPLY=($(compgen -W "${auth_methods[*]}" -- "$cur"))
+                return;;
+            -p | --key-auth)
+                COMPREPLY=($(compgen -W "${auth_methods[*]}" -- "$cur"))
+                return;;
+            -g | --hash-algorithm)
+                COMPREPLY=($(compgen -W "${hash_methods[*]}" -- "$cur"))
+                return;;
+            -G | --key-algorithm)
+                COMPREPLY=($(compgen -W "${key_object[*]}" -- "$cur"))
+                return;;
+            -a | --attributes)
+                COMPREPLY=($(compgen -W "${key_attributes[*]}" -- "$cur"))
+                return;;
+            -i | --sealing-input)
+                _filedir
+                return;;
+            -L | --policy)
+                _filedir
+                return;;
+            -u | --public)
+                _filedir
+                return;;
+            -r | --private)
+                _filedir
+                return;;
+            -c | --key-context)
+                _filedir
+                return;;
+        esac
+
+        COMPREPLY=($(compgen -W "-h --help -v --version -V --verbose -Q --quiet \
+        -Z --enable-erata -T --tcti \
+        -C -P -p -g -G -a -i -L -u -r -c --parent-context --parent-auth --key-auth --hash-algorithm --key-algorithm --attributes --sealing-input --policy --public --private --key-context --template-data --cphash --rphash " \
+        -- "$cur"))
+    } &&
+    complete -F _tpm2_createloaded tpm2_createloaded
+# ex: filetype=sh
 # bash completion for tpm2_createak                   -*- shell-script -*-
 _tpm2_createak()
     {
@@ -5092,7 +5165,7 @@ _tpm2() {
             _init_completion -s || return
 
             if ((cword == 1)); then
-                COMPREPLY=($(compgen -W "activatecredential certify certifyX509certutil certifycreation changeauth changeeps changepps checkquote clear clearcontrol clockrateadjust commit create createak createek createpolicy createprimary dictionarylockout duplicate ecdhkeygen ecdhzgen ecephemeral encryptdecrypt eventlog evictcontrol flushcontext getcap getcommandauditdigest geteccparameters getekcertificate getrandom getsessionauditdigest gettestresult gettime hash hierarchycontrol hmac import incrementalselftest load loadexternal makecredential nvcertify nvdefine nvextend nvincrement nvread nvreadlock nvreadpublic nvsetbits nvundefine nvwrite nvwritelock pcrallocate pcrevent pcrextend pcrread pcrreset policyauthorize policyauthorizenv policyauthvalue policycommandcode policycountertimer policycphash policyduplicationselect policylocality policynamehash policynv policynvwritten policyor policypassword policypcr policyrestart policysecret policysigned policytemplate policyticket print quote rc_decode readclock readpublic rsadecrypt rsaencrypt selftest send setclock setcommandauditstatus setprimarypolicy shutdown sign startauthsession startup stirrandom testparms unseal verifysignature zgen2phase " -- "$cur"))
+                COMPREPLY=($(compgen -W "activatecredential certify certifyX509certutil certifycreation changeauth changeeps changepps checkquote clear clearcontrol clockrateadjust commit create createloaded createak createek createpolicy createprimary dictionarylockout duplicate ecdhkeygen ecdhzgen ecephemeral encryptdecrypt eventlog evictcontrol flushcontext getcap getcommandauditdigest geteccparameters getekcertificate getrandom getsessionauditdigest gettestresult gettime hash hierarchycontrol hmac import incrementalselftest load loadexternal makecredential nvcertify nvdefine nvextend nvincrement nvread nvreadlock nvreadpublic nvsetbits nvundefine nvwrite nvwritelock pcrallocate pcrevent pcrextend pcrread pcrreset policyauthorize policyauthorizenv policyauthvalue policycommandcode policycountertimer policycphash policyduplicationselect policylocality policynamehash policynv policynvwritten policyor policypassword policypcr policyrestart policysecret policysigned policytemplate policyticket print quote rc_decode readclock readpublic rsadecrypt rsaencrypt selftest send setclock setcommandauditstatus setprimarypolicy shutdown sign startauthsession startup stirrandom testparms unseal verifysignature zgen2phase " -- "$cur"))
             else
                 tpmcommand=_tpm2_$prev
                 type $tpmcommand &>/dev/null && $tpmcommand

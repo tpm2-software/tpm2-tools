@@ -67,7 +67,8 @@ static tool_rc load(ESYS_CONTEXT *ectx) {
         ctx.is_tss_pem ? &tpm2_util_object_tsspem_pub : &ctx.object.public;
 
     tool_rc tmp_rc = tpm2_load(ectx, &ctx.parent.object, to_load_priv, to_load_pub,
-        &ctx.object.handle, &ctx.cp_hash, ctx.parameter_hash_algorithm);
+        &ctx.object.handle, &ctx.cp_hash, ctx.parameter_hash_algorithm,
+        ESYS_TR_NONE, ESYS_TR_NONE);
     if (tmp_rc != tool_rc_success) {
         return tmp_rc;
     }

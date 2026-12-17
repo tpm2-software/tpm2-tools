@@ -2066,7 +2066,6 @@ tool_rc tpm2_create_loaded(ESYS_CONTEXT *esys_context,
         TPMI_ALG_HASH parameter_hash_algorithm, ESYS_TR shandle2,
         ESYS_TR shandle3) {
     TPM2B_TEMPLATE template = { .size = 0 };
-   
     TSS2_SYS_CONTEXT *sys_context = NULL;
     bool create_loaded_exists;
     tool_rc rc = tool_rc_success;
@@ -2085,7 +2084,7 @@ tool_rc tpm2_create_loaded(ESYS_CONTEXT *esys_context,
     if (rc != tool_rc_success) {
         return rc;
     }
-    if ((cp_hash->size || rp_hash->size) && create_loaded_exists) {
+    if (cp_hash->size || rp_hash->size) {
         rc = tpm2_getsapicontext(esys_context, &sys_context);
 
         if(rc != tool_rc_success) {
@@ -2094,7 +2093,7 @@ tool_rc tpm2_create_loaded(ESYS_CONTEXT *esys_context,
         }
     }
 
-    if (cp_hash->size && create_loaded_exists) {
+    if (cp_hash->size) {
         TSS2_RC rval = Tss2_Sys_CreateLoaded_Prepare(sys_context,
             parent_obj->handle, in_sensitive, &template);
         if (rval != TPM2_RC_SUCCESS) {
@@ -2132,39 +2131,31 @@ tpm2_createloaded_free_name1:
         return rc;
     }
 
-    if (create_loaded_exists) {
-        TSS2_RC rval = Esys_CreateLoaded(esys_context, parent_obj->tr_handle,
-             shandle1, shandle2, shandle3, in_sensitive, &template,
-            object_handle, out_private, out_public);
-        if (rval != TSS2_RC_SUCCESS) {
-            LOG_PERR(Esys_CreateLoaded, rval);
-            return tool_rc_from_tpm(rval);
-        }
-
-        if (rp_hash->size) {
-            rc = tpm2_sapi_getrphash(sys_context, rval, rp_hash,
-                                     parameter_hash_algorithm);
-        }
-    } else {
-        TPML_PCR_SELECTION creationPCR = {
-            .count = 0,
-        };
-        
-        TSS2_RC rval = Esys_Create(esys_context, parent_obj->tr_handle,
-             shandle1, shandle2, shandle3, in_sensitive, in_public,
-             NULL, &creationPCR, out_private, out_public, NULL, NULL, NULL);
-        if (rval != TSS2_RC_SUCCESS) {
-            LOG_PERR(Esys_CreateLoaded, rval);
-            return tool_rc_from_tpm(rval);
-        }
-        rval = Esys_Load(esys_context, parent_obj->tr_handle,
-            shandle1, shandle2, shandle3, *out_private,
-            *out_public, object_handle);
-        if (rval != TPM2_RC_SUCCESS) {
-            LOG_PERR(Esys_Load, rval);
-            return tool_rc_from_tpm(rval);
-        }
+    /*
+     * This helper backs tpm2_createloaded(1), which explicitly requests
+     * TPM2_CC_CreateLoaded. Do not silently substitute TPM2_CC_Create
+     * plus TPM2_CC_Load when the TPM does not support the deprecated
+     * command; tpm2_create(1) already provides that sequence.
+     */
+    if (!create_loaded_exists) {
+        LOG_ERR("TPM does not support CreateLoaded command, "
+            "use tpm2_create instead.");
+        return tool_rc_unsupported;
     }
+
+    TSS2_RC rval = Esys_CreateLoaded(esys_context, parent_obj->tr_handle,
+         shandle1, shandle2, shandle3, in_sensitive, &template,
+        object_handle, out_private, out_public);
+    if (rval != TSS2_RC_SUCCESS) {
+        LOG_PERR(Esys_CreateLoaded, rval);
+        return tool_rc_from_tpm(rval);
+    }
+
+    if (rp_hash->size) {
+        rc = tpm2_sapi_getrphash(sys_context, rval, rp_hash,
+                                 parameter_hash_algorithm);
+    }
+
 tpm2_createloaded_skip_esapi_call:
     return rc;
 }
@@ -2540,7 +2531,8 @@ tool_rc tpm2_rsa_encrypt(ESYS_CONTEXT *ectx, tpm2_loaded_object *keyobj,
 tool_rc tpm2_load(ESYS_CONTEXT *esys_context, tpm2_loaded_object *parentobj,
     const TPM2B_PRIVATE *in_private, const TPM2B_PUBLIC *in_public,
     ESYS_TR *object_handle, TPM2B_DIGEST *cp_hash,
-    TPMI_ALG_HASH parameter_hash_algorithm) {
+    TPMI_ALG_HASH parameter_hash_algorithm, ESYS_TR shandle2,
+    ESYS_TR shandle3) {
 
     ESYS_TR parent_object_session_handle = ESYS_TR_NONE;
     tool_rc rc = tpm2_auth_util_get_shandle(esys_context, parentobj->tr_handle,
@@ -2587,7 +2579,7 @@ tpm2_load_free_name1:
     }
 
     TSS2_RC rval = Esys_Load(esys_context, parentobj->tr_handle,
-            parent_object_session_handle, ESYS_TR_NONE, ESYS_TR_NONE, in_private,
+            parent_object_session_handle, shandle2, shandle3, in_private,
             in_public, object_handle);
     if (rval != TPM2_RC_SUCCESS) {
         LOG_PERR(Esys_Load, rval);

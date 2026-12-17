@@ -116,6 +116,7 @@ tpm2_tools = \
     tools/tpm2_clearcontrol.c \
     tools/tpm2_clockrateadjust.c \
     tools/tpm2_create.c \
+    tools/tpm2_createloaded.c \
     tools/tpm2_createak.c \
     tools/tpm2_createek.c \
     tools/tpm2_createpolicy.c \
@@ -384,6 +385,7 @@ if HAVE_MAN_PAGES
     man/man1/tpm2_clearcontrol.1 \
 	man/man1/tpm2_clockrateadjust.1 \
     man/man1/tpm2_create.1 \
+    man/man1/tpm2_createloaded.1 \
     man/man1/tpm2_createak.1 \
     man/man1/tpm2_createek.1 \
     man/man1/tpm2_createpolicy.1 \
