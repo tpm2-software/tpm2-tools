@@ -35,4 +35,7 @@ test -e pcrs.out
 
 tpm2 pcrread -Q
 
+## --fail-on-empty succeeds when digest data is returned
+tpm2 pcrread -Q --fail-on-empty sha256:0,1,2
+
 exit 0

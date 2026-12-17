@@ -52,6 +52,13 @@ sha256 :
 
     Specifies the auxiliary sessions for the command.
 
+  * **\--fail-on-empty**:
+
+    Return a non-zero exit code if no digest data is returned for the
+    selected PCRs, for example when the selected PCR bank is not
+    functional. Without this option, such a case is not treated as an
+    error, matching the TPM's own behaviour.
+
 [PCR output file format specifiers](common/pcrs_format.md)
     Default is 'values'.
 
