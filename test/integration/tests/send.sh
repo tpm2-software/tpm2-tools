@@ -21,4 +21,16 @@ cat ${TPM2_COMMAND_FILE} | tpm2 send -o /dev/null
 # check -o out and argument file input
 tpm2 send -o /dev/null "${TPM2_COMMAND_FILE}"
 
+# check a command without a body, TPM2_GetTestResult is just the 10 byte header
+printf '\x80\x01\x00\x00\x00\x0a\x00\x00\x01\x7c' | tpm2 send -o /dev/null
+
+# check that a truncated body is still an error
+trap - ERR
+head -c 11 "${TPM2_COMMAND_FILE}" | tpm2 send -o /dev/null
+if [ $? -eq 0 ]; then
+    echo "tpm2 send should have failed on a truncated command body"
+    exit 1
+fi
+trap onerror ERR
+
 exit 0
